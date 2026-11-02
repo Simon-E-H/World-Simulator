@@ -1,0 +1,128 @@
+import pygame
+import random
+import numpy as np
+
+# ---------- Config ----------
+WIDTH, HEIGHT = 800, 800
+GRID_SIZE = 50
+CELL_SIZE = WIDTH // GRID_SIZE
+FPS = 30
+NUM_AGENTS = 30
+
+# Colors
+OCEAN = (30, 60, 120)
+LAND = (34, 139, 34)
+AGENT_OK = (255, 220, 100)
+AGENT_LOW = (200, 50, 50)
+RESOURCE = (180, 120, 40)
+
+# ---------- World ----------
+class World:
+    def __init__(self, size):
+        self.size = size
+        
+        self.grid = np.zeros((size, size), dtype=int)
+        for y in range(size):
+            for x in range(size):
+                # Very crude continents
+                if random.random() < 0.45 + 0.2 * np.sin(x / 8) * np.sin(y / 8):
+                    self.grid[y, x] = 1  # land
+
+        self.resources = np.zeros((size, size), dtype=float)
+        for _ in range(size * 3):
+            x, y = random.randint(0, size-1), random.randint(0, size-1)
+            if self.grid[y, x] == 1:
+                self.resources[y, x] += random.uniform(5, 15)
+
+    def is_land(self, x, y):
+        return 0 <= x < self.size and 0 <= y < self.size and self.grid[y, x] == 1
+
+    def take_resource(self, x, y, amount=1.0):
+        if self.resources[y, x] >= amount:
+            self.resources[y, x] -= amount
+            return amount
+        taken = self.resources[y, x]
+        self.resources[y, x] = 0
+        return taken
+
+# ---------- Agent ----------
+class Creature:
+    def __init__(self, world, x, y):
+        self.world = world
+        self.x = x
+        self.y = y
+        self.energy = random.uniform(8, 15)
+        self.alive = True
+
+    def step(self):
+        if not self.alive:
+            return
+        self.energy -= 0.15  # cost of living
+
+        # Try to eat if on a resource
+        gained = self.world.take_resource(self.x, self.y, 1.5)
+        self.energy += gained
+
+        # Move (prefer land, random walk for now)
+        dx, dy = random.choice([(0,1), (0,-1), (1,0), (-1,0), (0,0)])
+        nx, ny = self.x + dx, self.y + dy
+        if self.world.is_land(nx, ny):
+            self.x, self.y = nx, ny
+
+        if self.energy <= 0:
+            self.alive = False
+
+# ---------- Main ----------
+def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Planet Sim – Early Prototype")
+    clock = pygame.time.Clock()
+
+    world = World(GRID_SIZE)
+    agents = []
+
+    attempts = 0
+    while len(agents) < NUM_AGENTS and attempts < 1000:
+        x, y = random.randint(0, GRID_SIZE-1), random.randint(0, GRID_SIZE-1)
+        if world.is_land(x, y):
+            agents.append(Creature(world, x, y))
+        attempts += 1
+
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+        # Update
+        for agent in agents:
+            agent.step()
+        agents = [a for a in agents if a.alive]  # remove dead
+
+        # Draw
+        screen.fill((0, 0, 0))
+        for y in range(GRID_SIZE):
+            for x in range(GRID_SIZE):
+                color = LAND if world.grid[y, x] == 1 else OCEAN
+                pygame.draw.rect(screen, color,
+                                 (x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE))
+                # Draw resources as small dots
+                if world.resources[y, x] > 2:
+                    pygame.draw.circle(screen, RESOURCE,
+                                       (x * CELL_SIZE + CELL_SIZE//2,
+                                        y * CELL_SIZE + CELL_SIZE//2), 3)
+
+        for agent in agents:
+            color = AGENT_LOW if agent.energy < 5 else AGENT_OK
+            pygame.draw.circle(screen, color,
+                               (agent.x * CELL_SIZE + CELL_SIZE//2,
+                                agent.y * CELL_SIZE + CELL_SIZE//2), 5)
+
+        pygame.display.flip()
+        clock.tick(FPS)
+
+    pygame.quit()
+
+if __name__ == "__main__":
+    main()
