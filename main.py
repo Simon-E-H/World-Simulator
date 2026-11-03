@@ -16,23 +16,44 @@ AGENT_OK = (255, 220, 100)
 AGENT_LOW = (200, 50, 50)
 RESOURCE = (180, 120, 40)
 
+def randomNumber():
+    return random.uniform(0.1, 0.9)
+
 # ---------- World ----------
 class World:
+
     def __init__(self, size):
         self.size = size
-        
         self.grid = np.zeros((size, size), dtype=int)
-        for y in range(size):
-            for x in range(size):
-                # Very crude continents
-                if random.random() < 0.45 + 0.2 * np.sin(x / 8) * np.sin(y / 8):
-                    self.grid[y, x] = 1  # land
-
+        
+        # Low-frequency waves for large continents
+        x = np.linspace(0, 4 * np.pi, size)
+        y = np.linspace(0, 4 * np.pi, size)
+        xx, yy = np.meshgrid(x, y)
+        
+        # Combine a few large-scale waves
+        land_noise = (
+            randomNumber() * np.sin(xx * randomNumber()) * np.cos(yy * randomNumber()) +
+            randomNumber() * np.sin(xx * randomNumber()) * np.sin(yy * randomNumber()) +
+            randomNumber() * np.cos(xx * randomNumber()) * np.cos(yy * randomNumber())
+        )
+        
+        # Add a little medium-frequency detail so edges aren't perfectly smooth
+        detail = 0.15 * np.sin(xx * 2.1) * np.cos(yy * 1.8)
+        land_noise += detail
+        
+        # Threshold to create land (higher threshold = less land overall)
+        self.grid = (land_noise > 0.05).astype(int)
+        
+        # Sprinkle resources only on land
         self.resources = np.zeros((size, size), dtype=float)
-        for _ in range(size * 3):
-            x, y = random.randint(0, size-1), random.randint(0, size-1)
-            if self.grid[y, x] == 1:
-                self.resources[y, x] += random.uniform(5, 15)
+        land_cells = np.argwhere(self.grid == 1)
+        if len(land_cells) > 0:
+            num_resources = min(size * 4, len(land_cells))
+            chosen = land_cells[np.random.choice(len(land_cells), num_resources, replace=False)]
+            for y, x in chosen:
+                self.resources[y, x] = random.uniform(8, 20)
+    
 
     def is_land(self, x, y):
         return 0 <= x < self.size and 0 <= y < self.size and self.grid[y, x] == 1
@@ -57,7 +78,7 @@ class Creature:
     def step(self):
         if not self.alive:
             return
-        self.energy -= 0.15  # cost of living
+        self.energy -= 0.15
 
         # Try to eat if on a resource
         gained = self.world.take_resource(self.x, self.y, 1.5)
