@@ -66,6 +66,15 @@ class World:
         self.resources[y, x] = 0
         return taken
 
+    def regenerate_resources(self, rate=0.15, max_per_cell=25.0):
+        """Slowly grow resources back on land cells."""
+        land_mask = self.grid == 1
+        
+        growth = np.random.random(self.resources.shape) < 0.01  # chance a cell grows
+        self.resources[land_mask & growth] += rate
+        # Cap so cells don't become infinite
+        self.resources = np.clip(self.resources, 0, max_per_cell)
+
 # ---------- Agent ----------
 class Creature:
     def __init__(self, world, x, y):
@@ -84,7 +93,7 @@ class Creature:
         gained = self.world.take_resource(self.x, self.y, 1.5)
         self.energy += gained
 
-        # Move (prefer land, random walk for now)
+
         dx, dy = random.choice([(0,1), (0,-1), (1,0), (-1,0), (0,0)])
         nx, ny = self.x + dx, self.y + dy
         if self.world.is_land(nx, ny):
@@ -120,6 +129,8 @@ def main():
         for agent in agents:
             agent.step()
         agents = [a for a in agents if a.alive]  # remove dead
+
+        world.regenerate_resources()
 
         # Draw
         screen.fill((0, 0, 0))
