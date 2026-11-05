@@ -9,7 +9,6 @@ CELL_SIZE = WIDTH // GRID_SIZE
 FPS = 30
 NUM_AGENTS = 30
 
-# Colors
 OCEAN = (30, 60, 120)
 LAND = (34, 139, 34)
 AGENT_OK = (255, 220, 100)
@@ -77,12 +76,45 @@ class World:
 
 # ---------- Agent ----------
 class Creature:
-    def __init__(self, world, x, y):
+
+    BEHAVIORS = {
+        "wanderer": {"colour": (255, 220, 100), "desc": "Random walk"},
+        "forager": {"colour": (100, 200, 255), "desc": "Moves toward food"},
+        "conservative": {"colour": (180, 255, 100), "desc": "Moves less, saves energy"},
+        "aggressive": {"colour": (255, 80, 80), "desc": "Explores farther"}
+    }
+    def move_random(self, steps=1):
+                    for _ in range(steps):
+                        dx, dy = random.choice([(0,1), (0,-1), (1,0), (-1,0), (0,0)])
+                        nx, ny = self.x + dx, self.y + dy
+                        if self.world.is_land(nx, ny):
+                            self.x, self.y = nx, ny
+        
+    def move_toward_food(self):
+        best_food = -1
+        best_pos = (self.x, self.y)
+        for dx in [-1, 0, 1]:
+            for dy in [-1, 0, 1]:
+                if dx == 0 and dy == 0:
+                    continue
+                nx, ny = self.x + dx, self.y + dy
+                if self.world.is_land(nx, ny):
+                    food = self.world.resources[ny,nx]
+                    if food > best_food:
+                        best_food = food
+                        best_pos = (nx, ny)
+        self.x, self.y = best_pos
+
+    def __init__(self, world, x, y, behavior=None):
         self.world = world
         self.x = x
         self.y = y
         self.energy = random.uniform(8, 15)
         self.alive = True
+        self.age = 0
+
+        self.behavior = behavior or random.choice(list(self.BEHAVIORS.keys()))
+        self.colour = self.BEHAVIORS[self.behavior]["colour"]
 
     def step(self):
         if not self.alive:
@@ -93,11 +125,16 @@ class Creature:
         gained = self.world.take_resource(self.x, self.y, 1.5)
         self.energy += gained
 
-
-        dx, dy = random.choice([(0,1), (0,-1), (1,0), (-1,0), (0,0)])
-        nx, ny = self.x + dx, self.y + dy
-        if self.world.is_land(nx, ny):
-            self.x, self.y = nx, ny
+        if self.behavior == "wanderer":
+            self.move_random()
+        elif self.behavior == "forager":
+            self.move_toward_food()
+        elif self.behavior == "conservative":
+            if random.random() < 0.4:  # moves less often
+                self.move_random()
+            self.energy += 0.04  # slight energy bonus for being still
+        elif self.behavior == "aggressive":
+            self.move_random(steps=2)  # can move farther
 
         if self.energy <= 0:
             self.alive = False
@@ -136,8 +173,8 @@ def main():
         screen.fill((0, 0, 0))
         for y in range(GRID_SIZE):
             for x in range(GRID_SIZE):
-                color = LAND if world.grid[y, x] == 1 else OCEAN
-                pygame.draw.rect(screen, color,
+                colour = LAND if world.grid[y, x] == 1 else OCEAN
+                pygame.draw.rect(screen, colour,
                                  (x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE))
                 # Draw resources as small dots
                 if world.resources[y, x] > 2:
@@ -146,8 +183,10 @@ def main():
                                         y * CELL_SIZE + CELL_SIZE//2), 3)
 
         for agent in agents:
-            color = AGENT_LOW if agent.energy < 5 else AGENT_OK
-            pygame.draw.circle(screen, color,
+            colour = agent.colour
+            if agent.energy < 6:
+                colour = tuple(max(0, c -80) for c in colour)
+            pygame.draw.circle(screen, colour,
                                (agent.x * CELL_SIZE + CELL_SIZE//2,
                                 agent.y * CELL_SIZE + CELL_SIZE//2), 5)
 
