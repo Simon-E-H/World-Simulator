@@ -1,6 +1,8 @@
 import pygame
 import random
 import numpy as np
+import tkinter as tk
+from collections import Counter
 
 # ---------- Config ----------
 WIDTH, HEIGHT = 800, 800
@@ -156,8 +158,28 @@ def main():
             agents.append(Creature(world, x, y))
         attempts += 1
 
+        # ----- Stats window -----
+    stats_root = tk.Tk()
+    stats_root.title("Creature Counts")
+    stats_root.geometry("280x200")
+    stats_label = tk.Label(stats_root, text="", font=("Consolas", 12), justify="left")
+    stats_label.pack(padx=10, pady=10)
+
+    def update_stats():
+        counts = Counter(a.behavior for a in agents if a.alive)
+        lines = ["Alive creatures:\n"]
+        for behavior in Creature.BEHAVIORS:
+            lines.append(f"{behavior:15} {counts.get(behavior, 0):3}")
+        lines.append(f"\nTotal: {sum(counts.values())}")
+        stats_label.config(text="\n".join(lines))
+        stats_root.after(500, update_stats)  # update every 0.5 s
+
+    update_stats()
+
     running = True
     while running:
+        stats_root.update()
+
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
@@ -193,6 +215,7 @@ def main():
         pygame.display.flip()
         clock.tick(FPS)
 
+    stats_root.destroy()
     pygame.quit()
 
 if __name__ == "__main__":
