@@ -27,26 +27,21 @@ class World:
         self.size = size
         self.grid = np.zeros((size, size), dtype=int)
         
-        # Low-frequency waves for large continents
         x = np.linspace(0, 4 * np.pi, size)
         y = np.linspace(0, 4 * np.pi, size)
         xx, yy = np.meshgrid(x, y)
         
-        # Combine a few large-scale waves
         land_noise = (
             randomNumber() * np.sin(xx * randomNumber()) * np.cos(yy * randomNumber()) +
             randomNumber() * np.sin(xx * randomNumber()) * np.sin(yy * randomNumber()) +
             randomNumber() * np.cos(xx * randomNumber()) * np.cos(yy * randomNumber())
         )
         
-        # Add a little medium-frequency detail so edges aren't perfectly smooth
         detail = 0.15 * np.sin(xx * 2.1) * np.cos(yy * 1.8)
         land_noise += detail
         
-        # Threshold to create land (higher threshold = less land overall)
         self.grid = (land_noise > 0.05).astype(int)
         
-        # Sprinkle resources only on land
         self.resources = np.zeros((size, size), dtype=float)
         land_cells = np.argwhere(self.grid == 1)
         if len(land_cells) > 0:
@@ -73,7 +68,6 @@ class World:
         
         growth = np.random.random(self.resources.shape) < 0.01  # chance a cell grows
         self.resources[land_mask & growth] += rate
-        # Cap so cells don't become infinite
         self.resources = np.clip(self.resources, 0, max_per_cell)
 
 # ---------- Agent ----------
@@ -123,7 +117,6 @@ class Creature:
             return
         self.energy -= 0.15
 
-        # Try to eat if on a resource
         gained = self.world.take_resource(self.x, self.y, 1.5)
         self.energy += gained
 
@@ -158,22 +151,59 @@ def main():
             agents.append(Creature(world, x, y))
         attempts += 1
 
-        # ----- Stats window -----
     stats_root = tk.Tk()
     stats_root.title("Creature Counts")
-    stats_root.geometry("280x200")
-    stats_label = tk.Label(stats_root, text="", font=("Consolas", 12), justify="left")
-    stats_label.pack(padx=10, pady=10)
+    stats_root.geometry("320x240")
+
+    # Container for the rows
+    stats_frame = tk.Frame(stats_root)
+    stats_frame.pack(padx=10, pady=10, fill="both", expand=True)
+
+    # We’ll keep references so we can update the count labels
+    count_labels = {}
+
+    def build_stats_rows():
+        for widget in stats_frame.winfo_children():
+            widget.destroy()
+        count_labels.clear()
+
+        for behavior, info in Creature.BEHAVIORS.items():
+            row = tk.Frame(stats_frame)
+            row.pack(fill="x", pady=2)
+
+            colour_hex = "#{:02x}{:02x}{:02x}".format(*info["colour"])
+            swatch = tk.Label(row, bg=colour_hex, width=3, height=1, relief="solid")
+            swatch.pack(side="left", padx=(0, 8))
+
+            # Behavior name
+            name_label = tk.Label(row, text=f"{behavior:15}", font=("Consolas", 11), anchor="w")
+            name_label.pack(side="left")
+
+            # Count (updated later)
+            count_label = tk.Label(row, text="0", font=("Consolas", 11), width=4, anchor="e")
+            count_label.pack(side="right")
+            count_labels[behavior] = count_label
+
+        # Total row
+        total_row = tk.Frame(stats_frame)
+        total_row.pack(fill="x", pady=(8, 0))
+        tk.Label(total_row, text="Total", font=("Consolas", 11, "bold")).pack(side="left")
+        total_label = tk.Label(total_row, text="0", font=("Consolas", 11, "bold"), width=4, anchor="e")
+        total_label.pack(side="right")
+        count_labels["__total__"] = total_label
 
     def update_stats():
         counts = Counter(a.behavior for a in agents if a.alive)
-        lines = ["Alive creatures:\n"]
+        total = 0
         for behavior in Creature.BEHAVIORS:
-            lines.append(f"{behavior:15} {counts.get(behavior, 0):3}")
-        lines.append(f"\nTotal: {sum(counts.values())}")
-        stats_label.config(text="\n".join(lines))
-        stats_root.after(500, update_stats)  # update every 0.5 s
+            n = counts.get(behavior, 0)
+            count_labels[behavior].config(text=str(n))
+            total += n
+        count_labels["__total__"].config(text=str(total))
+        stats_root.after(500, update_stats)
 
+    # Build the rows once, then start updating
+    build_stats_rows()
     update_stats()
 
     running = True
@@ -184,14 +214,12 @@ def main():
             if event.type == pygame.QUIT:
                 running = False
 
-        # Update
         for agent in agents:
             agent.step()
-        agents = [a for a in agents if a.alive]  # remove dead
+        agents = [a for a in agents if a.alive]
 
         world.regenerate_resources()
 
-        # Draw
         screen.fill((0, 0, 0))
         for y in range(GRID_SIZE):
             for x in range(GRID_SIZE):
