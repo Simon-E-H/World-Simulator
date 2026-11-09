@@ -4,7 +4,6 @@ import numpy as np
 import tkinter as tk
 from collections import Counter
 
-# ---------- Config ----------
 WIDTH, HEIGHT = 800, 800
 GRID_SIZE = 50
 CELL_SIZE = WIDTH // GRID_SIZE
@@ -20,7 +19,15 @@ RESOURCE = (180, 120, 40)
 def randomNumber():
     return random.uniform(0.1, 0.9)
 
-# ---------- World ----------
+def cell_occupied(x, y, agents, ignore=None):
+    """Return True if any living agent (except `ignore`) is already at (x, y)."""
+    for agent in agents:
+        if agent is ignore or not agent.alive:
+            continue
+        if agent.x == x and agent.y == y:
+            return True
+    return False
+
 class World:
 
     def __init__(self, size):
@@ -70,7 +77,6 @@ class World:
         self.resources[land_mask & growth] += rate
         self.resources = np.clip(self.resources, 0, max_per_cell)
 
-# ---------- Agent ----------
 class Creature:
 
     BEHAVIORS = {
@@ -79,26 +85,34 @@ class Creature:
         "conservative": {"colour": (180, 255, 100), "desc": "Moves less, saves energy"},
         "aggressive": {"colour": (255, 80, 80), "desc": "Explores farther"}
     }
-    def move_random(self, steps=1):
-                    for _ in range(steps):
-                        dx, dy = random.choice([(0,1), (0,-1), (1,0), (-1,0), (0,0)])
-                        nx, ny = self.x + dx, self.y + dy
-                        if self.world.is_land(nx, ny):
-                            self.x, self.y = nx, ny
-        
-    def move_toward_food(self):
+    def move_random(self, agents, steps=1):
+        for _ in range(steps):
+            candidates = [(0,1), (0,-1), (1,0), (-1,0), (0,0)]
+            random.shuffle(candidates)
+            moved = False
+            for dx, dy in candidates:
+                nx, ny = self.x + dx, self.y + dy
+                if self.world.is_land(nx, ny) and not cell_occupied(nx, ny, agents, ignore=self):
+                    self.x, self.y = nx, ny
+                    moved = True
+                    break
+            if not moved:
+                break  # nowhere to go
+
+    def move_toward_food(self, agents):
         best_food = -1
         best_pos = (self.x, self.y)
         for dx in [-1, 0, 1]:
             for dy in [-1, 0, 1]:
-                if dx == 0 and dy == 0:
-                    continue
                 nx, ny = self.x + dx, self.y + dy
-                if self.world.is_land(nx, ny):
-                    food = self.world.resources[ny,nx]
-                    if food > best_food:
-                        best_food = food
-                        best_pos = (nx, ny)
+                if not self.world.is_land(nx, ny):
+                    continue
+                if cell_occupied(nx, ny, agents, ignore=self):
+                    continue
+                food = self.world.resources[ny, nx]
+                if food > best_food:
+                    best_food = food
+                    best_pos = (nx, ny)
         self.x, self.y = best_pos
 
     def __init__(self, world, x, y, behavior=None):
@@ -112,7 +126,7 @@ class Creature:
         self.behavior = behavior or random.choice(list(self.BEHAVIORS.keys()))
         self.colour = self.BEHAVIORS[self.behavior]["colour"]
 
-    def step(self):
+    def step(self, agents):
         if not self.alive:
             return
         self.energy -= 0.15
@@ -121,20 +135,19 @@ class Creature:
         self.energy += gained
 
         if self.behavior == "wanderer":
-            self.move_random()
+            self.move_random(agents)
         elif self.behavior == "forager":
-            self.move_toward_food()
+            self.move_toward_food(agents)
         elif self.behavior == "conservative":
-            if random.random() < 0.4:  # moves less often
-                self.move_random()
-            self.energy += 0.04  # slight energy bonus for being still
+            if random.random() < 0.4:
+                self.move_random(agents)
+            self.energy += 0.04
         elif self.behavior == "aggressive":
-            self.move_random(steps=2)  # can move farther
+            self.move_random(agents, steps=2)
 
         if self.energy <= 0:
             self.alive = False
 
-# ---------- Main ----------
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
@@ -153,13 +166,12 @@ def main():
 
     stats_root = tk.Tk()
     stats_root.title("Creature Counts")
-    stats_root.geometry("320x240")
+    stats_root.geometry("320x300")
 
-    # Container for the rows
+    # Container for the creature rows
     stats_frame = tk.Frame(stats_root)
     stats_frame.pack(padx=10, pady=10, fill="both", expand=True)
 
-    # We’ll keep references so we can update the count labels
     count_labels = {}
 
     def build_stats_rows():
@@ -175,11 +187,9 @@ def main():
             swatch = tk.Label(row, bg=colour_hex, width=3, height=1, relief="solid")
             swatch.pack(side="left", padx=(0, 8))
 
-            # Behavior name
             name_label = tk.Label(row, text=f"{behavior:15}", font=("Consolas", 11), anchor="w")
             name_label.pack(side="left")
 
-            # Count (updated later)
             count_label = tk.Label(row, text="0", font=("Consolas", 11), width=4, anchor="e")
             count_label.pack(side="right")
             count_labels[behavior] = count_label
@@ -202,9 +212,26 @@ def main():
         count_labels["__total__"].config(text=str(total))
         stats_root.after(500, update_stats)
 
-    # Build the rows once, then start updating
     build_stats_rows()
     update_stats()
+
+    # ----- Food spawn control -----
+    food_frame = tk.Frame(stats_root)
+    food_frame.pack(fill="x", padx=10, pady=(0, 10))
+
+    tk.Label(food_frame, text="Food spawn rate", font=("Consolas", 10)).pack(anchor="w")
+
+    food_rate = tk.DoubleVar(value=0.15)  # starting value
+    food_slider = tk.Scale(
+        food_frame,
+        from_=0.0,
+        to=1.0,
+        resolution=0.01,
+        orient="horizontal",
+        variable=food_rate,
+        length=280
+    )
+    food_slider.pack(fill="x")
 
     running = True
     while running:
@@ -215,10 +242,10 @@ def main():
                 running = False
 
         for agent in agents:
-            agent.step()
+            agent.step(agents)
         agents = [a for a in agents if a.alive]
 
-        world.regenerate_resources()
+        world.regenerate_resources(rate=food_rate.get())
 
         screen.fill((0, 0, 0))
         for y in range(GRID_SIZE):
