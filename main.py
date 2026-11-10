@@ -1,4 +1,6 @@
 import pygame
+from  OpenGL.GL import *
+from OpenGL.GLU import *
 import random
 import numpy as np
 import tkinter as tk
@@ -73,7 +75,7 @@ class World:
         """Slowly grow resources back on land cells."""
         land_mask = self.grid == 1
         
-        growth = np.random.random(self.resources.shape) < 0.01  # chance a cell grows
+        growth = np.random.random(self.resources.shape) < 0.01
         self.resources[land_mask & growth] += rate
         self.resources = np.clip(self.resources, 0, max_per_cell)
 
@@ -97,11 +99,16 @@ class Creature:
                     moved = True
                     break
             if not moved:
-                break  # nowhere to go
-
+                break
     def move_toward_food(self, agents):
+        if random.random() < 0.15:
+            self.move_random(agents)
+            return
+
         best_food = -1
         best_pos = (self.x, self.y)
+        candidates = []
+
         for dx in [-1, 0, 1]:
             for dy in [-1, 0, 1]:
                 nx, ny = self.x + dx, self.y + dy
@@ -110,9 +117,11 @@ class Creature:
                 if cell_occupied(nx, ny, agents, ignore=self):
                     continue
                 food = self.world.resources[ny, nx]
+                candidates.append((nx, ny, food, dx, dy))
                 if food > best_food:
                     best_food = food
                     best_pos = (nx, ny)
+
         self.x, self.y = best_pos
 
     def __init__(self, world, x, y, behavior=None):
@@ -151,7 +160,7 @@ class Creature:
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
-    pygame.display.set_caption("Planet Sim – Early Prototype")
+    pygame.display.set_caption("World Simulator")
     clock = pygame.time.Clock()
 
     world = World(GRID_SIZE)
@@ -168,7 +177,6 @@ def main():
     stats_root.title("Creature Counts")
     stats_root.geometry("320x300")
 
-    # Container for the creature rows
     stats_frame = tk.Frame(stats_root)
     stats_frame.pack(padx=10, pady=10, fill="both", expand=True)
 
@@ -194,7 +202,6 @@ def main():
             count_label.pack(side="right")
             count_labels[behavior] = count_label
 
-        # Total row
         total_row = tk.Frame(stats_frame)
         total_row.pack(fill="x", pady=(8, 0))
         tk.Label(total_row, text="Total", font=("Consolas", 11, "bold")).pack(side="left")
@@ -215,13 +222,12 @@ def main():
     build_stats_rows()
     update_stats()
 
-    # ----- Food spawn control -----
     food_frame = tk.Frame(stats_root)
     food_frame.pack(fill="x", padx=10, pady=(0, 10))
 
     tk.Label(food_frame, text="Food spawn rate", font=("Consolas", 10)).pack(anchor="w")
 
-    food_rate = tk.DoubleVar(value=0.15)  # starting value
+    food_rate = tk.DoubleVar(value=0.15)
     food_slider = tk.Scale(
         food_frame,
         from_=0.0,
@@ -253,7 +259,6 @@ def main():
                 colour = LAND if world.grid[y, x] == 1 else OCEAN
                 pygame.draw.rect(screen, colour,
                                  (x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE))
-                # Draw resources as small dots
                 if world.resources[y, x] > 2:
                     pygame.draw.circle(screen, RESOURCE,
                                        (x * CELL_SIZE + CELL_SIZE//2,
