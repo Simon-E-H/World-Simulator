@@ -398,7 +398,7 @@ def main():
 
         quad = gluNewQuadric()
         gluQuadricTexture(quad, GL_TRUE)  # tell the sphere to use texture coordinates
-        gluSphere(quad, 1.0, 64, 64)
+        gluSphere(quad, 1.8, 64, 64)
         gluDeleteQuadric(quad)
 
         glDisable(GL_TEXTURE_2D)
