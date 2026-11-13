@@ -42,13 +42,12 @@ def update_2d_view(world, agents, label, photo_ref):
         pygame.draw.circle(surf, colour,
                            (agent.x * scale + scale//2, agent.y * scale + scale//2), 3)
 
-    # Convert Pygame surface → PIL Image → Tkinter PhotoImage
     raw = pygame.image.tostring(surf, "RGB")
     image = Image.frombytes("RGB", surf.get_size(), raw)
     photo = ImageTk.PhotoImage(image)
 
     label.config(image=photo)
-    photo_ref[0] = photo  # keep reference
+    photo_ref[0] = photo
 
 def randomNumber():
     return random.uniform(0.1, 0.9)
@@ -149,10 +148,9 @@ class World:
     def regenerate_resources(self, rate, max_per_cell=25.0):
         """rate is expected to be 0.0–1.0 from the slider."""
         land_mask = self.grid == 1
-        # Higher slider → more cells grow and they grow faster
-        chance = rate       # 0.5% … 4.5%
-        amount = 0.05     # small … decent chunk
-        print(rate)
+        chance = rate
+        amount = 0.05
+        #print(rate)
         growth = np.random.random(self.resources.shape) < chance
         self.resources[land_mask & growth] += amount
         self.resources = np.clip(self.resources, 0, max_per_cell)
@@ -262,9 +260,8 @@ def main():
     map_root.title("2D Reference Map")
     map_label = tk.Label(map_root)
     map_label.pack()
-    photo_ref = [None]  # holds the PhotoImage so it doesn’t get deleted
+    photo_ref = [None]
 
-    # ----- Stats window (unchanged) -----
     stats_root = tk.Tk()
     stats_root.title("Creature Counts")
     stats_root.geometry("320x300")
@@ -315,7 +312,6 @@ def main():
     food_rate = tk.DoubleVar(value=0.15)
 
     def on_slider_move(val):
-        # optional: force the variable (usually not needed)
         food_rate.set(float(val))
 
     food_slider = tk.Scale(
@@ -325,13 +321,12 @@ def main():
         resolution=0.01,
         orient="horizontal",
         variable=food_rate,
-        command=on_slider_move,   # extra safety
+        command=on_slider_move,
         length=280
     )
     food_slider.pack(fill="x")
     food_slider.set(0.15)
 
-    # Texture + camera state
     texture_id = None
     rot_x, rot_y = 20, 0
     last_mouse = None
@@ -365,14 +360,12 @@ def main():
             elif event.type == pygame.MOUSEWHEEL:
                 glTranslatef(0, 0, event.y * 0.3)
 
-        # Simulation
         for agent in agents:
             agent.step(agents)
         agents = [a for a in agents if a.alive]
-        print("Slider value:", food_rate.get())
+        # print("Slider value:", food_rate.get())
         world.regenerate_resources(rate=food_rate.get())
 
-        # Update texture every 10 frames
         frame += 1
         if texture_id is None or frame % 10 == 0:
             if texture_id is not None:
@@ -380,24 +373,21 @@ def main():
             surf = world_to_surface(world, scale=4)
             texture_id = surface_to_texture(surf)
 
-        # Draw
-        # Clear to a dark blue so you can tell the window is alive
-        # ---- inside the loop ----
         glClearColor(0.05, 0.05, 0.15, 1.0)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
 
         glMatrixMode(GL_MODELVIEW)
         glLoadIdentity()
-        glTranslatef(0.0, 0.0, -6.0)      # farther back
+        glTranslatef(0.0, 0.0, -6.0)
         glRotatef(rot_x, 1, 0, 0)
         glRotatef(rot_y, 0, 1, 0)
 
         glEnable(GL_TEXTURE_2D)
         glBindTexture(GL_TEXTURE_2D, texture_id)
-        glColor3f(1.0, 1.0, 1.0)          # full brightness so texture shows properly
+        glColor3f(1.0, 1.0, 1.0)
 
         quad = gluNewQuadric()
-        gluQuadricTexture(quad, GL_TRUE)  # tell the sphere to use texture coordinates
+        gluQuadricTexture(quad, GL_TRUE)
         gluSphere(quad, 1.8, 64, 64)
         gluDeleteQuadric(quad)
 
@@ -405,7 +395,7 @@ def main():
 
         pygame.display.flip()
 
-        if frame % 5 == 0:  # don’t update every single frame
+        if frame % 5 == 0:
             update_2d_view(world, agents, map_label, photo_ref)
         map_root.update()
         clock.tick(FPS)
