@@ -61,23 +61,58 @@ def cell_occupied(x, y, agents, ignore=None):
             return True
     return False
 
-def world_to_surface(world, scale=16):
+def world_to_surface(world, agents, scale=8):
+    """
+    Build an equirectangular texture with reduced polar stretching
+    and agents drawn on top.
+    """
     size = world.size
-    surf = pygame.Surface((size*scale, size * scale))
+    tex_h = size * scale
+    tex_w = size * scale
+    surf = pygame.Surface((tex_w, tex_h))
 
-    for y in range(size):
-        for x in range(size):
-            if world.grid[y, x] == 1:
+    # First draw land / ocean / food
+    for ty in range(tex_h):
+        v = ty / (tex_h - 1)
+        lat = (v - 0.5) * math.pi
+        compressed_v = 0.5 + 0.5 * math.sin(lat)
+        gy = int(compressed_v * (size - 1))
+        gy = max(0, min(size - 1, gy))
+
+        for tx in range(tex_w):
+            u = tx / (tex_w - 1)
+            gx = int(u * (size - 1))
+            gx = max(0, min(size - 1, gx))
+
+            if world.grid[gy, gx] == 1:
                 colour = (34, 139, 34)
-                food = world.resources[y, x]
+                food = world.resources[gy, gx]
                 if food > 1:
-                    brightness = min(255, 80 + int(food*8))
+                    brightness = min(255, 80 + int(food * 8))
                     colour = (brightness, brightness // 2 + 40, 30)
             else:
                 colour = (30, 70, 140)
 
-            rect = (x * scale, y * scale, scale, scale)
-            pygame.draw.rect(surf, colour, rect)
+            surf.set_at((tx, ty), colour)
+
+    # Then draw agents on top of the texture
+    for agent in agents:
+        if not agent.alive:
+            continue
+        # Map agent grid position to texture pixel
+        tx = int((agent.x + 0.5) / size * tex_w)
+        ty = int((agent.y + 0.5) / size * tex_h)
+        tx = max(0, min(tex_w - 1, tx))
+        ty = max(0, min(tex_h - 1, ty))
+
+        colour = agent.colour
+        if agent.energy < 6:
+            colour = tuple(max(0, c - 80) for c in colour)
+
+        # Draw a small filled circle so the agent is visible
+        radius = max(2, scale // 2)
+        pygame.draw.circle(surf, colour, (tx, ty), radius)
+
     return surf
 
 def surface_to_texture(surface):
@@ -370,7 +405,7 @@ def main():
         if texture_id is None or frame % 10 == 0:
             if texture_id is not None:
                 glDeleteTextures([texture_id])
-            surf = world_to_surface(world, scale=4)
+            surf = world_to_surface(world, agents, scale=4)
             texture_id = surface_to_texture(surf)
 
         glClearColor(0.05, 0.05, 0.15, 1.0)
